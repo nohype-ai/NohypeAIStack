@@ -1,0 +1,178 @@
+#!/usr/bin/env zsh
+
+# keynote-notes: Extracts presenter notes from a Keynote .key file to Markdown.
+#
+# USAGE:
+# `keynote-notes <presentation.key> [output.md|output_dir]`
+#
+# Opens the deck in Keynote (bundle id com.apple.Keynote, including installs
+# renamed to "Keynote Creator Studio"), reads `presenter notes` of every slide
+# via AppleScript, and writes a Markdown file. Slide titles come from each
+# slide's default title item.
+#
+# If output is omitted, writes `<stem>-presenter-notes.md` next to the .key file.
+# If output is an existing directory, writes `presenter-notes.md` inside it.
+#
+# First run may show a macOS Automation permission dialog (osascript → Keynote).
+# Keynote is left open with the deck in front.
+#
+# Requires: Keynote, osascript, python3.
+
+if [[ -z "$1" || "$1" == "-h" || "$1" == "--help" ]]; then
+    echo "Usage: keynote-notes <presentation.key> [output.md|output_dir]"
+    return 1
+fi
+
+local key_file="${1:A}"
+local output_arg="$2"
+
+if [[ ! -e "$key_file" ]]; then
+    echo "🛑 File not found: $key_file"
+    return 1
+fi
+
+if [[ "${key_file:l}" != *.key ]]; then
+    echo "🛑 Expected a .key file, got: $key_file"
+    return 1
+fi
+
+if ! osascript -l JavaScript -e 'Application("com.apple.Keynote").name()' >/dev/null 2>&1; then
+    echo "🛑 Keynote is not installed (bundle id com.apple.Keynote)."
+    echo "   Looked for Keynote.app / Keynote Creator Studio.app"
+    return 1
+fi
+
+local stem="${key_file:t:r}"
+local output_file
+if [[ -z "$output_arg" ]]; then
+    output_file="${key_file:h}/${stem}-presenter-notes.md"
+elif [[ -d "$output_arg" ]]; then
+    output_file="${output_arg:A}/presenter-notes.md"
+else
+    output_file="${output_arg:A}"
+fi
+
+local json_file js_file
+json_file="$(mktemp -t keynote-notes.XXXXXX.json)"
+js_file="$(mktemp -t keynote-notes.XXXXXX.js)"
+trap 'rm -f "$json_file" "$js_file"' EXIT
+
+cat > "$js_file" <<'JXA'
+function writeUTF8(path, text) {
+    ObjC.import("Foundation");
+    const ns = $.NSString.stringWithString(text);
+    const ok = ns.writeToFileAtomicallyEncodingError(
+        path,
+        true,
+        $.NSUTF8StringEncoding,
+        null
+    );
+    if (!ok) {
+        throw new Error("Failed to write " + path);
+    }
+}
+
+function sleep(seconds) {
+    ObjC.import("Foundation");
+    $.NSThread.sleepForTimeInterval(seconds);
+}
+
+function findDocument(Keynote, expectedName) {
+    const docs = Keynote.documents();
+    for (let i = 0; i < docs.length; i++) {
+        if (String(docs[i].name()) === expectedName) {
+            return docs[i];
+        }
+    }
+    return null;
+}
+
+function run(argv) {
+    const expectedName = argv[0];
+    const jsonPath = argv[1];
+    const Keynote = Application("com.apple.Keynote");
+    Keynote.includeStandardAdditions = true;
+
+    const deadline = Date.now() + 45000;
+    let doc = findDocument(Keynote, expectedName);
+    while (!doc && Date.now() < deadline) {
+        sleep(0.4);
+        doc = findDocument(Keynote, expectedName);
+    }
+    if (!doc) {
+        throw new Error(
+            "Timed out waiting for Keynote to open \"" + expectedName + "\""
+        );
+    }
+
+    const slides = doc.slides();
+    const out = [];
+    for (let i = 0; i < slides.length; i++) {
+        const slide = slides[i];
+        let title = "";
+        try {
+            title = slide.defaultTitleItem.objectText();
+        } catch (e) {}
+        let notes = "";
+        try {
+            notes = slide.presenterNotes();
+        } catch (e) {}
+        let skipped = false;
+        try {
+            skipped = slide.skipped();
+        } catch (e) {}
+        out.push({
+            index: i + 1,
+            skipped: !!skipped,
+            title: String(title || ""),
+            notes: String(notes || ""),
+        });
+    }
+
+    writeUTF8(jsonPath, JSON.stringify(out));
+}
+JXA
+
+open -b com.apple.Keynote "$key_file" || {
+    echo "🛑 Could not open Keynote with: $key_file"
+    return 1
+}
+
+osascript -l JavaScript "$js_file" "$stem" "$json_file" || {
+    echo "🛑 Failed to read presenter notes from Keynote."
+    echo "   If this is the first run, grant Automation permission for the terminal / osascript to control Keynote."
+    return 1
+}
+
+python3 - "$json_file" "$output_file" "$stem" "${key_file:t}" <<'PY'
+import json
+import sys
+from pathlib import Path
+
+json_path, output_path, stem, filename = sys.argv[1], sys.argv[2], sys.argv[3], sys.argv[4]
+slides = json.loads(Path(json_path).read_text(encoding="utf-8"))
+n_notes = sum(1 for s in slides if (s.get("notes") or "").strip())
+
+lines = [
+    f"# Presenter Notes — {stem}",
+    "",
+    f"Extracted from `{filename}`.",
+    "",
+    f"{len(slides)} slides, {n_notes} with notes.",
+    "",
+]
+for s in slides:
+    title = (s.get("title") or "").strip() or "(no title)"
+    skipped = " *(skipped)*" if s.get("skipped") else ""
+    lines.append(f"## Slide {s['index']}: {title}{skipped}")
+    lines.append("")
+    notes = (s.get("notes") or "").strip()
+    lines.append(notes if notes else "*(no presenter notes)*")
+    lines.append("")
+
+out = Path(output_path)
+out.parent.mkdir(parents=True, exist_ok=True)
+out.write_text("\n".join(lines), encoding="utf-8")
+print(f"✅ {len(slides)} slides, {n_notes} with notes")
+print(f"✅ {out}")
+PY
