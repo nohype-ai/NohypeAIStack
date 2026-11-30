@@ -22,6 +22,7 @@ cask 'brave-browser'                                # works better with AI chats
 mas 'AdGuard Mini: Safari Adblock', id: 1440147259  # block ads in Safari, YT, YT-Music
 mas 'Noir – Dark Mode for Safari', id: 1592917505   # force dark mode on websites in Safari
 cask 'WhatsApp'
+cask 'microsoft-teams'
 
 # writing, diagramming, office
 cask 'obsidian' # 'process as documentation' + 'canvas as code' ...
