@@ -38,7 +38,6 @@ Extra apps on top of the Omarchy stock install. Reproduce them with [`install-ap
 | Typora | `omarchy pkg add typora` |
 | GNOME Podcasts | `omarchy pkg add gnome-podcasts` |
 | WeasyPrint | `omarchy pkg add python-weasyprint` |
-| Files | local `folio` package ([folio.md](Apps/folio.md)) |
 | OmaMail | `omarchy plugin add https://github.com/huacnlee/omamail.git --enable` |
 | Workspace Layout | `omarchy plugin add https://github.com/bjarneo/omarchy-workspace-layout --enable` |
 | Teams | Web app: https://teams.microsoft.com/v2/ |
@@ -46,8 +45,8 @@ Extra apps on top of the Omarchy stock install. Reproduce them with [`install-ap
 | Telegram | Web app: https://web.telegram.org/k/ |
 | ePost | Web app: https://app.epost.ch/ |
 | Grokipedia | Web app: https://grokipedia.com/ |
-| MEGA Desktop | official `megasync` Arch package ([mega.md](Apps/mega.md)) |
-| MEGA CMD | official `megacmd` Arch package ([mega.md](Apps/mega.md)) |
+| MEGA Desktop | `omarchy pkg aur add megasync` |
+| MEGA CMD | `omarchy pkg aur add megacmd` |
 
 ### App Defaults
 
@@ -59,7 +58,6 @@ The Omarchy `install` commands set the terminal, browser, and editor. There is n
 | Browser | Brave Origin | `omarchy default browser brave-origin` |
 | Editor | Zed | `omarchy default editor zed` |
 | Agent | Grok | `omarchy default agent grok` |
-| File manager | Files | `xdg-mime default folio.desktop inode/directory` ([folio.md](Apps/folio.md)) |
 | Markdown files | Typora | `xdg-mime default typora.desktop text/markdown text/x-markdown` |
 
 Qutebrowser is installed as well. The default browser stays Brave Origin.
@@ -67,8 +65,6 @@ Qutebrowser is installed as well. The default browser stays Brave Origin.
 ### App Specifics
 
 - Typora is the writing app on Super+Shift+W, and the opener for a single Markdown file (`*.md`, `*.mkd`, `*.markdown`). Those names are `text/markdown`, with alias `text/x-markdown`. Both are set to `typora.desktop` in `~/.config/mimeapps.list`. `text/plain` stays Neovim. Typora keeps its own themes, so an Omarchy theme switch does not recolor it. A license is a one-time purchase for three devices, with a 15-day trial; activate it from Help → My License…. Linux counts as its own device beside the Mac copy. The license dialog stays inside its frame on this display: [typora.md](Apps/typora.md). OmaWrite stays installed.
-- File manager Files: [folio.md](Apps/folio.md)
-- Cloud drive MEGA: [mega.md](Apps/mega.md)
 - Qutebrowser: [qutebrowser/README.md](Apps/qutebrowser/README.md)
 
 ## Uninstalled
@@ -97,15 +93,6 @@ sudo snapper -c root delete 1-5
 ## Keybindings
 
 Personal overrides live in `~/.config/hypr/bindings.lua` (loaded after Omarchy defaults). Check current bindings with `omarchy menu keybindings --print`. If a key already has a default, `hl.unbind(...)` it before the new `o.bind(...)`.
-
-Super+Shift+F and Super+Alt+Shift+F open Files ([folio.md](Apps/folio.md)):
-
-```lua
-hl.unbind("SUPER + SHIFT + F")
-o.bind("SUPER + SHIFT + F", "File manager", { launch = "folio" })
-hl.unbind("SUPER + ALT + SHIFT + F")
-o.bind("SUPER + ALT + SHIFT + F", "File manager (cwd)", { launch = 'folio "$(omarchy-cmd-terminal-cwd)"' })
-```
 
 Super + Shift + G → Lazygit (cwd of the open terminal): [lazygit.md](Apps/lazygit.md)
 
